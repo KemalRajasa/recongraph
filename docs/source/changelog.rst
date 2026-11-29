@@ -44,6 +44,10 @@ Unreleased
 - **Changed output:** ``recongraph_sigma.csv`` starts with a ``row_index`` column, the ``src_row``/``dst_row`` of the
   temporal edges, so a row can be found without counting lines: a field may span several lines (Linux audit events
   join their records with newlines). An input column named ``row_index`` is written as ``input_row_index``.
+- **New Neo4j queries:** ``docs/cypher/import_rows.cypher`` imports the rows of ``recongraph_sigma.csv`` as ``:Row`` nodes
+  linked to their events; ``walk_rows.cypher`` lists a walk of ``reconstruct --mode time`` with its rows,
+  ``window_around_row.cypher`` the transitions around a row, and ``aggregate_view.cypher`` draws the aggregate graph
+  from the temporal one. The CSV import needs ``dbms.import.csv.legacy_quote_escaping=false``.
 
 v0.0.3
 ------

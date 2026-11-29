@@ -192,6 +192,34 @@ are in ``docs/cypher/``. Both work in both node modes; with ``--node=drain`` a l
 ``Microsoft-Windows-Sysmon:1``. ``window_around_sigma.cypher`` anchors on annotated rows (``src_level``/``dst_level`` on the
 temporal edges with ``--node=drain``, the node's ``level`` with ``--node=sigma``).
 
+Rows in Neo4j
+^^^^^^^^^^^^^
+
+A node holds only its first row (``message``), so the content of a walk is read from the rows of
+``recongraph_sigma.csv`` (``--export-sigma``). Import them next to the temporal graph:
+
+1. Start Neo4j with APOC, ``apoc.import.file.enabled=true`` and ``dbms.import.csv.legacy_quote_escaping=false``
+   (Docker: ``-e NEO4J_dbms_import_csv_legacy__quote__escaping=false``). The CSV doubles quotes inside a field, and with
+   the default setting a field holding ``\"``, such as the ``audit_records`` of a Linux audit log, does not parse.
+2. Copy ``recongraph_temporal.graphml`` and ``recongraph_sigma.csv`` into the import folder of Neo4j and import the graph
+   with ``apoc.import.graphml`` as above.
+3. Run ``docs/cypher/import_rows.cypher``. It makes one ``:Row`` node per CSV record, with its non-empty columns and an
+   integer ``row_index``, and links each row a transition leaves or reaches to its event with ``MEMBER_OF``.
+
+.. code-block:: bash
+
+   docker exec -i <container> cypher-shell -u neo4j -p <password> \
+       --param "file => 'file:///recongraph_sigma.csv'" < docs/cypher/import_rows.cypher
+
+Then, with ``cypher-shell --param`` or ``:param`` in Neo4j Browser:
+
+*   ``walk_rows.cypher`` (``$seqs``) lists the transitions of one walk with the rows they leave and reach; ``$seqs`` are
+    the ``seq`` values of one path in the JSON of ``python -m recongraph.reconstruct --mode time --out``.
+*   ``window_around_row.cypher`` (``$row``, ``$w`` in microseconds) lists the transitions that start within ``$w`` of a
+    row, with their rows.
+*   ``aggregate_view.cypher`` draws the aggregate graph from the temporal one (virtual ``NEXT_AGG`` relationships whose
+    ``weight`` is the number of transitions, as in ``recongraph_agg.graphml``), so no second database is needed.
+
 Running Tests
 -------------
 

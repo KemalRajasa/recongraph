@@ -403,7 +403,10 @@ python -m recongraph.reconstruct --temporal result/recongraph_temporal.graphml -
 
 `--src`/`--dst` take a node id, an exact label or a unique label substring; `--cap`
 limits the number of paths per method (`truncated` is reported), `--out` writes JSON.
-Equivalent Neo4j queries are in [`docs/cypher/`](docs/cypher/).
+Equivalent Neo4j queries are in [`docs/cypher/`](docs/cypher/); with
+[`import_rows.cypher`](docs/cypher/import_rows.cypher) the rows of `recongraph_sigma.csv` join the
+temporal graph in Neo4j, so a walk can be read with its rows (`walk_rows.cypher`; see the usage
+documentation, "Rows in Neo4j").
 
 With `--mode time`, `--src-row`/`--dst-row` anchor the walks on rows instead of whole
 events: a walk leaves through the transition leaving the source row and arrives through
