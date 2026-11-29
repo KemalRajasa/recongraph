@@ -41,6 +41,9 @@ Unreleased
   transition leaving one row and arrive through the transition arriving at another, so one process among many in
   ``Microsoft-Windows-Sysmon:1`` can be followed to a later row. ``--src``/``--dst`` become optional when a row is
   given.
+- **Changed output:** ``recongraph_sigma.csv`` starts with a ``row_index`` column, the ``src_row``/``dst_row`` of the
+  temporal edges, so a row can be found without counting lines: a field may span several lines (Linux audit events
+  join their records with newlines). An input column named ``row_index`` is written as ``input_row_index``.
 
 v0.0.3
 ------

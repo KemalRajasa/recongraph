@@ -365,8 +365,10 @@ written, also when the graphs are empty (`--node=sigma` without a detection):
   the content of any node can be opened. With `--node=drain` also the row's `sigma`,
   `sigma_all` and `level`.
 - **Sigma Labeled CSV** (`recongraph_sigma.csv`, only with `--export-sigma`):
-  The input log file augmented with matching Sigma rule titles and severity levels:
-  `sigma` holds the primary label (highest severity, ties broken alphabetically by label) and
+  The input log file augmented with matching Sigma rule titles and severity levels.
+  The first column, `row_index`, numbers the rows from 0; it is the `src_row`/`dst_row` of the
+  temporal edges and the `row_index` of `recongraph_events.csv` (an input column of that name is
+  written as `input_row_index`). `sigma` holds the primary label (highest severity, ties broken alphabetically by label) and
   `sigma_all` every matching rule, sorted and separated by ` | `; `sigma_ids` the `id` of every matching rule, sorted
   by ID and separated by ` | ` (not aligned with `sigma_all`, where rules with the same title and level are one label);
   `sigma_tactics` and `sigma_techniques` the union of the ATT&CK tags of those rules (`sigma_techniques` also holds group and software IDs).

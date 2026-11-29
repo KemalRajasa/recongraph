@@ -1391,7 +1391,12 @@ class ReconGraph(object):
         reconstruction = EdgeGraph(df_labeled, edge_order=self.edge_order, node_mode=self.node_mode)
 
         if sigma_output:
-            (df_labeled if self.node_mode == "sigma" else reconstruction.df).to_csv(sigma_output, index=False)
+            # row_index = position in EdgeGraph.df = src_row/dst_row of the temporal edges; written as a column
+            # because a field may span several physical lines (joined audit records)
+            labeled = (df_labeled if self.node_mode == "sigma" else reconstruction.df).rename(
+                columns={"row_index": "input_row_index"})  # a new frame: insert() leaves the pipeline's untouched
+            labeled.insert(0, "row_index", range(len(labeled)))
+            labeled.to_csv(sigma_output, index=False)
             print(f"Sigma-labeled data exported to: {sigma_output}")
             
         print("\n[Phase 2] Edge Graph Construction")

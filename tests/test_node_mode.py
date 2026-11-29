@@ -37,6 +37,15 @@ def _run(tmp_path, input_file=SAMPLE, node_mode="drain", rules=RULES, **kwargs):
     return paths
 
 
+def _run_with_sigma(tmp_path, input_file, node_mode, rules, sigma_csv):
+    """Full pipeline, strict, also writing the Sigma CSV; returns the output paths."""
+    paths = {"graph_output": str(tmp_path / "agg.graphml"), "temporal_output": str(tmp_path / "temporal.graphml"),
+             "csv_output": str(tmp_path / "events.csv"), "metadata_output": str(tmp_path / "meta.json"),
+             "sigma_output": str(sigma_csv)}
+    ReconGraph(str(input_file), rules, flexible_mode=False, node_mode=node_mode).run_all(**paths)
+    return paths
+
+
 # Identity per kind of source
 
 def test_evtx_key_is_provider_and_event_id():
@@ -318,6 +327,32 @@ def test_export_sigma_unchanged_in_sigma_mode(tmp_path):
     out = tmp_path / "labeled.csv"
     ReconGraph(str(SAMPLE), RULES, flexible_mode=False, node_mode="sigma").run_all(graph_output=str(tmp_path / "a.graphml"), sigma_output=str(out))
     assert "event_key" not in pd.read_csv(out).columns
+
+
+@pytest.mark.parametrize("node_mode", ["drain", "sigma"])
+def test_export_sigma_row_index_matches_temporal_rows(tmp_path, node_mode):
+    """row_index of the Sigma CSV is the src_row/dst_row of the temporal edges (same row, same time)."""
+    out = tmp_path / "labeled.csv"
+    paths = _run_with_sigma(tmp_path, SAMPLE, node_mode, RULES, out)
+    rows = pd.read_csv(out)
+    assert rows.columns[0] == "row_index" and rows["row_index"].tolist() == list(range(len(rows)))
+    T = nx.read_graphml(paths["temporal_output"])
+    assert T.number_of_edges() > 0
+    for _, _, d in T.edges(data=True):
+        assert rows.loc[d["src_row"], "datetime"] == d["t_src"] or pd.isna(rows.loc[d["src_row"], "datetime"])
+
+
+def test_input_row_index_column_is_kept_under_another_name(tmp_path):
+    """An input attribute named row_index is exported as input_row_index; ours is 0..n-1."""
+    line = json.loads((PLASO / "android_sms.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    line["row_index"] = 7
+    src = tmp_path / "one.jsonl"
+    src.write_text(json.dumps(line) + "\n", encoding="utf-8")
+    out = tmp_path / "labeled.csv"
+    _run_with_sigma(tmp_path, src, "drain", None, out)
+    rows = pd.read_csv(out)
+    assert rows.columns[0] == "row_index"
+    assert rows["row_index"].tolist() == [0] and rows["input_row_index"].tolist() == [7]
 
 
 def test_export_has_event_key_in_sigma_mode(tmp_path):
