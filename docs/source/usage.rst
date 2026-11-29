@@ -183,7 +183,9 @@ replaces ``--src``/``--dst`` or, when both are given, must name the same event. 
 .. code-block:: bash
 
    python -m recongraph.reconstruct --temporal result/recongraph_temporal.graphml \
-       --src-row 3 --dst-row 9 --mode time --out walks.json The functions (``dfs_paths``, ``time_respecting_paths``,
+       --src-row 3 --dst-row 9 --mode time --out walks.json
+
+The functions (``dfs_paths``, ``time_respecting_paths``,
 ``replay_paths``, ``compare``) also accept graphs loaded from an ``EdgeGraph`` via ``load_graphs(edge_graph)``.
 Neo4j equivalents (import with ``apoc.import.graphml`` and ``{readLabels: true, storeNodeIds: true, defaultRelationshipType: 'NEXT'}``)
 are in ``docs/cypher/``. Both work in both node modes; with ``--node=drain`` a label is an event identity such as
