@@ -109,11 +109,13 @@ environment — no Python installation required on your machine.
 
 > **Prerequisite**: [Docker](https://docs.docker.com/get-docker/) must be installed and running.
 
-The image uses a **multi-stage build** to keep the final image small:
+The image is built from `python:3.14.4-slim`, pinned by digest, and installs the
+dependencies at the versions in [`requirements-lock.txt`](requirements-lock.txt), the
+versions ReconGraph is tested with. A **builder** stage builds the wheels (`drain3` is
+published only as source); the **runtime** stage installs them and nothing else.
 
-1. A **builder** stage installs build tools and compiles the Python dependencies.
-2. A **runtime** stage copies only the compiled libraries and source code, and
-   automatically downloads the **Sigma Core** rules into `/app/sigma`.
+The image contains **no Sigma rules**. Mount a rules folder and pass it with `-r`, as
+when running locally, so that every run states which rules it used.
 
 **Step 1 — Build the image** (run once, from the project root):
 
@@ -149,9 +151,9 @@ git clone https://github.com/SigmaHQ/sigma
 You can then point `-r` at the cloned `sigma/rules` directory (or any folder of
 `.yml` rules).
 
-> **Docker note**: the Docker image already bundles the Sigma Core rules at
-> `/app/sigma` and sets `SIGMA_RULES_PATH=/app/sigma`, so they are used
-> automatically — no `-r` needed. Pass `-r` only to override with your own rules.
+> **Docker note**: the Docker image bundles no rules and does not set
+> `SIGMA_RULES_PATH`. Mount your rules folder and pass it with `-r` (see
+> [Run with Docker](#run-with-docker)).
 
 Sigma rules are released under the
 [Detection Rule License (DRL) 1.1](https://github.com/SigmaHQ/Detection-Rule-License).
@@ -180,42 +182,43 @@ recongraph -f forensic_timeline.csv \
 
 ### Run with Docker
 
-Mount your local `data/` folder into the container and pass your arguments. The
-bundled Sigma Core rules are used automatically (via `SIGMA_RULES_PATH`), so no
-`-r` is required:
+Mount your local `data/` folder at `/app/data` (the working directory of the
+container) and your rules folder at `/rules`, and pass your arguments:
 
 ```bash
 # Linux / macOS
-docker run --rm -v "$(pwd)/data:/app/data" recongraph \
+docker run --rm -u "$(id -u):$(id -g)" \
+  -v "$(pwd)/data:/app/data" \
+  -v "$(pwd)/sigma/rules:/rules:ro" \
+  recongraph \
   -f forensic_timeline.csv \
+  -r /rules \
   -o result \
   --export-events \
   --export-sigma
 
 # Windows (PowerShell)
-docker run --rm -v "${PWD}\data:/app/data" recongraph `
+docker run --rm `
+  -v "${PWD}\data:/app/data" `
+  -v "${PWD}\sigma\rules:/rules:ro" `
+  recongraph `
   -f forensic_timeline.csv `
+  -r /rules `
   -o result
-```
-
-To use **your own** rules instead, mount them as an extra volume and point `-r`
-at the mount:
-
-```bash
-docker run --rm \
-  -v "$(pwd)/data:/app/data" \
-  -v "$(pwd)/my_sigma_rules:/app/custom_sigma" \
-  recongraph -f forensic_timeline.csv -r /app/custom_sigma
 ```
 
 Alternatively, use **Docker Compose** (mounts `./data` automatically):
 
 ```bash
-docker compose run --rm recongraph -f forensic_timeline.csv -o result
+docker compose run --rm -u "$(id -u):$(id -g)" -v "$(pwd)/sigma/rules:/rules:ro" \
+  recongraph -f forensic_timeline.csv -r /rules -o result
 ```
 
 > `--rm` removes the container after it finishes. All output files are written
-> back to your local `data/` folder.
+> back to your local `data/` folder. On Linux, `-u "$(id -u):$(id -g)"` runs the
+> container as your user, so the output files belong to you instead of `root`.
+> `:ro` mounts the rules read-only. `recongraph_meta.json` records the rules
+> path as seen in the container (`/rules`).
 
 ## Command-Line Options
 

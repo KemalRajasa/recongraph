@@ -1,0 +1,13 @@
+# Runtime dependencies of ReconGraph, pinned to the versions it was tested with on Python 3.14.4 (Linux).
+# The Docker image installs exactly these. To get the same versions outside Docker:
+#   pip install -r requirements-lock.txt && pip install --no-deps .
+cachetools==4.2.1
+drain3==0.9.11
+jsonpickle==1.5.1
+lxml==6.1.3
+networkx==3.7
+numpy==2.5.4
+pandas==3.1.0
+python-dateutil==4.0.0
+pyyaml==6.0.3
+tzdata==2026.6
