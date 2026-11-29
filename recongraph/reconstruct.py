@@ -74,6 +74,15 @@ def _timed_out_edges(T) -> dict:
     return out
 
 
+def row_edge(T, row, end) -> tuple:
+    """(seq, u, v, t_src_us, t_dst_us) of the transition leaving (end="src") or arriving at (end="dst") a row."""
+    key = {"src": "src_row", "dst": "dst_row"}[end]
+    for u, v, d in T.edges(data=True):
+        if d.get(key) == row:
+            return d["seq"], u, v, d.get("t_src_us"), d.get("t_dst_us")
+    raise ValueError(f"row {row} has no {'outgoing' if end == 'src' else 'incoming'} transition")
+
+
 def dfs_paths(A, src, dst, max_len=DEFAULT_MAX_LEN, cap=DEFAULT_CAP):
     """([node list], truncated): simple paths in the aggregate graph, time ignored."""
     # networkx >= 3.5 yields the 0-edge path [src] when src == dst; a path needs at least one edge
@@ -82,9 +91,27 @@ def dfs_paths(A, src, dst, max_len=DEFAULT_MAX_LEN, cap=DEFAULT_CAP):
     return paths[:cap], len(paths) > cap
 
 
-def time_respecting_paths(T, src, dst, max_len=DEFAULT_MAX_LEN, max_gap_us=None, cap=DEFAULT_CAP):
-    """([seq list], truncated): time-respecting walks src -> dst, each temporal edge used at most once."""
+def time_respecting_paths(T, src, dst, max_len=DEFAULT_MAX_LEN, max_gap_us=None, cap=DEFAULT_CAP,
+                          src_row=None, dst_row=None):
+    """([seq list], truncated): time-respecting walks src -> dst, each temporal edge used at most once.
+
+    With ``src_row`` the walk leaves through the transition leaving that row; with ``dst_row`` only walks that
+    arrive through the transition arriving at that row are kept (rows are ``src_row``/``dst_row`` of the edges).
+    """
     out = _timed_out_edges(T)
+    first = last = None
+    if src_row is not None:
+        first = row_edge(T, src_row, "src")
+        if first[1] != src:
+            raise ValueError(f"row {src_row} leaves node {first[1]!r}, not {src!r}")
+    if dst_row is not None:
+        last = row_edge(T, dst_row, "dst")
+        if last[2] != dst:
+            raise ValueError(f"row {dst_row} arrives at node {last[2]!r}, not {dst!r}")
+    if any(e is not None and (e[3] is None or e[4] is None) for e in (first, last)):
+        return [], False  # an anchor transition without both timestamps is skipped, as every untimed one
+    # a walk never goes back in time, so no transition starting after the destination row can lead to it
+    deadline = last[4] if last is not None else None
     starts = {n: [e[3] for e in edges] for n, edges in out.items()}
     # sound pruning: hops still needed to reach dst, ignoring time
     hops_to_dst = nx.single_source_shortest_path_length(nx.DiGraph(T).reverse(copy=False), dst) if dst in T else {}
@@ -92,7 +119,7 @@ def time_respecting_paths(T, src, dst, max_len=DEFAULT_MAX_LEN, max_gap_us=None,
 
     def extend(path) -> bool:  # True once the cap is exceeded
         node, arrival = path[-1][2], path[-1][4]
-        if node == dst:
+        if node == dst and (last is None or path[-1][0] == last[0]):
             if len(paths) == cap:
                 return True
             paths.append([e[0] for e in path])
@@ -101,6 +128,8 @@ def time_respecting_paths(T, src, dst, max_len=DEFAULT_MAX_LEN, max_gap_us=None,
             return False
         for e in out[node][bisect.bisect_left(starts[node], arrival):]:
             if max_gap_us is not None and e[3] - arrival > max_gap_us:
+                break
+            if deadline is not None and e[3] > deadline:
                 break
             if e[0] in used or hops_to_dst.get(e[2], max_len + 1) > remaining - 1:
                 continue
@@ -111,7 +140,7 @@ def time_respecting_paths(T, src, dst, max_len=DEFAULT_MAX_LEN, max_gap_us=None,
                 return True
         return False
 
-    for e in out.get(src, []):
+    for e in ([first] if first is not None else out.get(src, [])):
         if hops_to_dst.get(e[2], max_len + 1) > max_len - 1:
             continue
         used.add(e[0])
@@ -167,9 +196,15 @@ def _timed(fn, *args, **kwargs):
 
 
 def compare(T, A, src, dst, max_len=DEFAULT_MAX_LEN, max_gap_us=None, cap=DEFAULT_CAP,
-            methods=("dfs", "time", "replay")) -> dict:
-    """The requested methods; DFS paths are also split into feasible / temporally impossible."""
-    result = {"src": src, "dst": dst, "max_len": max_len, "max_gap_us": max_gap_us, "cap": cap}
+            methods=("dfs", "time", "replay"), src_row=None, dst_row=None) -> dict:
+    """The requested methods; DFS paths are also split into feasible / temporally impossible.
+
+    Row anchors (``src_row``, ``dst_row``) apply to the time method only.
+    """
+    if (src_row is not None or dst_row is not None) and tuple(methods) != ("time",):
+        raise ValueError("row anchors work with the time method only")
+    result = {"src": src, "dst": dst, "src_row": src_row, "dst_row": dst_row,
+              "max_len": max_len, "max_gap_us": max_gap_us, "cap": cap}
     if "dfs" in methods:
         result["dfs"] = _timed(dfs_paths, A, src, dst, max_len, cap)
         out = _timed_out_edges(T)
@@ -178,7 +213,7 @@ def compare(T, A, src, dst, max_len=DEFAULT_MAX_LEN, max_gap_us=None, cap=DEFAUL
         result["dfs_impossible"] = n - sum(result["dfs"]["feasible"])
         result["dfs_impossible_pct"] = round(100 * result["dfs_impossible"] / n, 1) if n else None
     if "time" in methods:
-        result["time"] = _timed(time_respecting_paths, T, src, dst, max_len, max_gap_us, cap)
+        result["time"] = _timed(time_respecting_paths, T, src, dst, max_len, max_gap_us, cap, src_row, dst_row)
     if "replay" in methods:
         result["replay"] = _timed(replay_paths, T, src, dst, max_len, cap)
     return result
@@ -220,8 +255,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Reconstruct paths between two events of a ReconGraph graph.")
     parser.add_argument("--temporal", required=True, help="temporal GraphML (recongraph_temporal.graphml)")
     parser.add_argument("--agg", help="aggregate GraphML (recongraph_agg.graphml); default: aggregate built from --temporal")
-    parser.add_argument("--src", required=True, help="source node: id, exact label or unique label substring")
-    parser.add_argument("--dst", required=True, help="destination node: id, exact label or unique label substring")
+    parser.add_argument("--src", help="source node: id, exact label or unique label substring")
+    parser.add_argument("--dst", help="destination node: id, exact label or unique label substring")
+    parser.add_argument("--src-row", type=int, help="time mode: leave through the transition leaving this row "
+                                                    "(row_index of recongraph_events.csv, src_row of the edges)")
+    parser.add_argument("--dst-row", type=int, help="time mode: arrive through the transition arriving at this row")
     parser.add_argument("--mode", choices=["dfs", "time", "replay", "compare"], default="compare")
     parser.add_argument("--max-len", type=int, default=DEFAULT_MAX_LEN, help="maximum number of edges")
     parser.add_argument("--max-gap", type=parse_duration, default=None, help="time mode: maximum wait between transitions, e.g. 60s")
@@ -229,14 +267,34 @@ def main(argv=None):
     parser.add_argument("--out", help="write the full result as JSON")
     args = parser.parse_args(argv)
 
+    if args.src is None and args.src_row is None:
+        parser.error("give --src or --src-row")
+    if args.dst is None and args.dst_row is None:
+        parser.error("give --dst or --dst-row")
+    rows = args.src_row is not None or args.dst_row is not None
+    if rows and args.mode != "time":
+        parser.error("--src-row/--dst-row work with --mode time only")
+
     T, A = load_graphs(args.temporal, args.agg)
     try:
-        src, dst = resolve_node(T, args.src), resolve_node(T, args.dst)
+        src = resolve_node(T, args.src) if args.src is not None else None
+        dst = resolve_node(T, args.dst) if args.dst is not None else None
+        for name, row, end, index in (("--src", args.src_row, "src", 1), ("--dst", args.dst_row, "dst", 2)):
+            if row is None:
+                continue
+            node = row_edge(T, row, end)[index]
+            given = src if end == "src" else dst
+            if given is not None and given != node:
+                parser.error(f"row {row} belongs to {label(T, node)!r}, not to {name} {label(T, given)!r}")
+            src, dst = (node, dst) if end == "src" else (src, node)
     except ValueError as e:
         parser.error(str(e))
     methods = ("dfs", "time", "replay") if args.mode == "compare" else (args.mode,)
-    described = describe(T, compare(T, A, src, dst, args.max_len, args.max_gap, args.cap, methods))
-    print(f"{described['src_label']} -> {described['dst_label']} (max_len={args.max_len}, max_gap_us={args.max_gap}, cap={args.cap})")
+    described = describe(T, compare(T, A, src, dst, args.max_len, args.max_gap, args.cap, methods,
+                                    args.src_row, args.dst_row))
+    anchors = f"rows {args.src_row} -> {args.dst_row}, " if rows else ""
+    print(f"{described['src_label']} -> {described['dst_label']} ({anchors}max_len={args.max_len}, "
+          f"max_gap_us={args.max_gap}, cap={args.cap})")
     for method in ("dfs", "time", "replay"):
         if method in described:
             r = described[method]

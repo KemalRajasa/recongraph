@@ -32,6 +32,10 @@ Unreleased
   the ReconGraph output of both node modes, xz-compressed, and a README with source, license and the commands that
   made it. They replace samples ``1`` to ``3``, and the regression tests that read the CSVs of those samples are
   removed. The Examples page follows the new samples and uses ``-o`` as an output folder.
+- **New:** ``python -m recongraph.reconstruct --mode time`` takes ``--src-row``/``--dst-row``: the walks leave through the
+  transition leaving one row and arrive through the transition arriving at another, so one process among many in
+  ``Microsoft-Windows-Sysmon:1`` can be followed to a later row. ``--src``/``--dst`` become optional when a row is
+  given.
 
 v0.0.3
 ------

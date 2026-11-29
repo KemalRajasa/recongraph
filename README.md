@@ -400,6 +400,17 @@ python -m recongraph.reconstruct --temporal result/recongraph_temporal.graphml -
 limits the number of paths per method (`truncated` is reported), `--out` writes JSON.
 Equivalent Neo4j queries are in [`docs/cypher/`](docs/cypher/).
 
+With `--mode time`, `--src-row`/`--dst-row` anchor the walks on rows instead of whole
+events: a walk leaves through the transition leaving the source row and arrives through
+the transition arriving at the destination row. A row is its `row_index` in
+`recongraph_events.csv`, the `src_row`/`dst_row` of the temporal edges. Either option
+replaces or confirms `--src`/`--dst`:
+
+```bash
+python -m recongraph.reconstruct --temporal result/recongraph_temporal.graphml \
+       --src-row 3 --dst-row 9 --mode time --out walks.json
+```
+
 ## Visualizing the Graph
 
 The repository ships with a standalone, single-file web visualizer at

@@ -183,7 +183,18 @@ most ``k`` edges (``--max-len``, default 8) in a graph written by ``recongraph``
        --src "Base64 Encoded PowerShell" --dst "Malware Callback" --mode compare --max-len 8 --max-gap 60s --out paths.json
 
 ``--src``/``--dst`` accept a node id, an exact label or a unique label substring. ``--cap`` limits the number of
-paths per method and sets ``truncated`` when reached. The functions (``dfs_paths``, ``time_respecting_paths``,
+paths per method and sets ``truncated`` when reached.
+
+With ``--mode time``, ``--src-row``/``--dst-row`` anchor the walks on rows instead of whole events: ``e1`` is the
+transition leaving the source row and ``em`` the transition arriving at the destination row. A row is its
+``row_index`` in ``recongraph_events.csv``, i.e. the ``src_row``/``dst_row`` of the temporal edges. Each option
+replaces ``--src``/``--dst`` or, when both are given, must name the same event. ``time_respecting_paths`` and
+``compare`` (with ``methods=("time",)``) take the same anchors as ``src_row``/``dst_row``.
+
+.. code-block:: bash
+
+   python -m recongraph.reconstruct --temporal result/recongraph_temporal.graphml \
+       --src-row 3 --dst-row 9 --mode time --out walks.json The functions (``dfs_paths``, ``time_respecting_paths``,
 ``replay_paths``, ``compare``) also accept graphs loaded from an ``EdgeGraph`` via ``load_graphs(edge_graph)``.
 Neo4j equivalents (import with ``apoc.import.graphml`` and ``{readLabels: true, storeNodeIds: true, defaultRelationshipType: 'NEXT'}``)
 are in ``docs/cypher/``. Both work in both node modes; with ``--node=drain`` a label is an event identity such as

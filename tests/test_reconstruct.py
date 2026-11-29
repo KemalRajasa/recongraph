@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from recongraph.reconstruct import (compare, dfs_paths, is_feasible, load_graphs, main, node_sequence,
-                                    parse_duration, replay_paths, resolve_node, time_respecting_paths)
+                                    parse_duration, replay_paths, resolve_node, row_edge, time_respecting_paths)
 from recongraph.recongraph import EdgeGraph
 
 
@@ -155,3 +155,83 @@ def test_cli_compare_writes_json(tmp_path, capsys):
                                       ("1h", 3_600_000_000), ("250us", 250), ("1.5", 1_500_000)])
 def test_parse_duration(text, us):
     assert parse_duration(text) == us
+
+
+# Row anchors: walks that leave one row and arrive at another (src_row = seq, dst_row = seq + 1 in _temporal)
+
+ANCHOR = [("A", "B", 0, 1, 0), ("B", "A", 2, 3, 1), ("A", "B", 4, 5, 2), ("B", "C", 6, 7, 3),
+          ("C", "B", 8, 9, 4), ("B", "C", 10, 11, 5)]
+
+
+def test_row_edge_finds_the_transition_leaving_or_arriving_at_a_row():
+    T = _temporal(ANCHOR)
+    assert row_edge(T, 2, "src")[0] == 2 and row_edge(T, 2, "dst")[0] == 1
+    with pytest.raises(ValueError, match="row 6 has no outgoing transition"):
+        row_edge(T, 6, "src")
+    with pytest.raises(ValueError, match="row 0 has no incoming transition"):
+        row_edge(T, 0, "dst")
+
+
+def test_src_row_fixes_the_first_transition():
+    T = _temporal(ANCHOR)
+    paths, _ = time_respecting_paths(T, "A", "C", src_row=2)
+    assert all(p[0] == 2 for p in paths) and [2, 3] in paths
+    assert not any(p[0] == 0 for p in paths)
+
+
+def test_dst_row_fixes_the_last_transition():
+    T = _temporal(ANCHOR)
+    paths, _ = time_respecting_paths(T, "A", "C", dst_row=4)
+    assert paths and all(p[-1] == 3 for p in paths)
+
+
+def test_anchored_walks_are_the_unanchored_walks_with_those_ends():
+    T = _temporal(ANCHOR)
+    unanchored, _ = time_respecting_paths(T, "A", "C")
+    for r in (0, 2):
+        for r2 in (4, 6):
+            anchored, _ = time_respecting_paths(T, "A", "C", src_row=r, dst_row=r2)
+            assert sorted(anchored) == sorted(p for p in unanchored if p[0] == r and p[-1] == r2 - 1)
+
+
+def test_destination_row_before_source_row_gives_no_walk():
+    T = _temporal(ANCHOR)
+    assert time_respecting_paths(T, "B", "B", src_row=3, dst_row=1) == ([], False)
+
+
+def test_equal_timestamps_still_connect():
+    T = _temporal([("A", "B", 5, 5, 0), ("B", "C", 5, 5, 1)])
+    assert time_respecting_paths(T, "A", "C", src_row=0, dst_row=2) == ([[0, 1]], False)
+
+
+def test_src_row_on_another_node_is_an_error():
+    with pytest.raises(ValueError):
+        time_respecting_paths(_temporal(ANCHOR), "B", "C", src_row=0)
+
+
+def test_compare_rejects_row_anchors_for_other_methods():
+    T = _temporal(ANCHOR)
+    with pytest.raises(ValueError, match="time method only"):
+        compare(T, nx.DiGraph(T), "A", "C", src_row=0)
+    assert compare(T, nx.DiGraph(T), "A", "C", methods=("time",), src_row=0)["src_row"] == 0
+
+
+def test_cli_time_with_rows_only(tmp_path):
+    path = tmp_path / "t.graphml"
+    nx.write_graphml(_temporal(ANCHOR), path)
+    out = tmp_path / "r.json"
+    assert main(["--temporal", str(path), "--src-row", "2", "--dst-row", "4", "--mode", "time", "--out", str(out)]) == 0
+    result = json.loads(out.read_text(encoding="utf-8"))
+    assert result["src_row"] == 2 and result["dst_row"] == 4
+    assert result["time"]["paths"][0][0]["src_row"] == 2
+
+
+@pytest.mark.parametrize("argv", [["--src-row", "2", "--dst-row", "4", "--mode", "compare"],
+                                  ["--src", "B", "--src-row", "2", "--dst-row", "4", "--mode", "time"],
+                                  ["--dst-row", "4", "--mode", "time"]])
+def test_cli_rejects_bad_row_options(tmp_path, argv):
+    path = tmp_path / "t.graphml"
+    nx.write_graphml(_temporal(ANCHOR), path)
+    with pytest.raises(SystemExit) as e:
+        main(["--temporal", str(path)] + argv)
+    assert e.value.code == 2
