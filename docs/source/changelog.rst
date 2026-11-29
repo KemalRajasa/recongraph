@@ -32,10 +32,19 @@ Unreleased
   the ReconGraph output of both node modes, xz-compressed, and a README with source, license and the commands that
   made it. They replace samples ``1`` to ``3``, and the regression tests that read the CSVs of those samples are
   removed. The Examples page follows the new samples and uses ``-o`` as an output folder.
+<<<<<<< HEAD
 - **New:** ``python -m recongraph.reconstruct --mode time`` takes ``--src-row``/``--dst-row``: the walks leave through the
   transition leaving one row and arrive through the transition arriving at another, so one process among many in
   ``Microsoft-Windows-Sysmon:1`` can be followed to a later row. ``--src``/``--dst`` become optional when a row is
   given.
+||||||| 0e4223d
+=======
+- **Changed Docker image:** it no longer bundles the SigmaHQ ``sigma_core`` rules (release ``r2026-01-01``) or sets
+  ``SIGMA_RULES_PATH``: mount a rules folder and pass ``-r``, as outside Docker. The image is built from
+  ``python:3.14.4-slim``, pinned by digest, instead of ``python:3.13-slim``, and installs the dependency versions
+  in the new ``requirements-lock.txt``. The Docker examples run the container with ``-u "$(id -u):$(id -g)"``, so
+  output files belong to the user instead of ``root``.
+>>>>>>> fix/docker-image
 
 v0.0.3
 ------
